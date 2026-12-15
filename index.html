@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#071b17"><title>炸金花 Online</title><link rel="stylesheet" href="style.css"></head>
+<body><main class="app">
+<header><div class="brand"><span class="logo">♠</span><div><b>炸金花 Online</b><small>好友私人房 · 实时对战</small></div></div><span class="badge">免费娱乐</span></header>
+<section id="lobby" class="panel">
+<h1>和朋友来一局</h1><p class="muted">创建私人房间，分享房间号即可加入。每桌最多 6 人。</p>
+<label>你的昵称</label><input id="name" maxlength="12" placeholder="输入昵称" value="玩家">
+<div class="actions"><button id="create" class="primary">创建房间</button></div>
+<div class="divider"><span>或者加入朋友的房间</span></div>
+<label>6 位房间号</label><input id="code" inputmode="numeric" maxlength="6" placeholder="输入房间号">
+<button id="join" class="secondary">加入房间</button><p id="lobbyMsg" class="error"></p>
+</section>
+<section id="game" class="hidden">
+<div class="roombar"><div>房间号 <b id="roomCode">------</b></div><button id="copy" class="tiny">复制邀请号</button></div>
+<div class="table">
+<div class="table-top"><span>底池</span><strong id="pot">0</strong><span>筹码</span></div>
+<div id="players" class="players"></div>
+<div class="center-msg" id="message">等待玩家加入…</div>
+<div class="my-cards" id="myCards"><span class="muted">发牌后，你的手牌会显示在这里</span></div>
+</div>
+<div class="statusline" id="status">等待房主开始游戏</div>
+<div class="controls" id="controls">
+<button id="see" class="secondary">看牌</button><button id="call" class="primary">跟注</button><button id="raise" class="gold">加注</button><button id="fold" class="danger">弃牌</button><button id="show" class="secondary">比牌</button>
+</div>
+<button id="start" class="primary start hidden">开始游戏</button>
+<div class="bottomrow"><button id="leave" class="linkbtn">离开房间</button><small>仅使用虚拟筹码，不涉及真实货币</small></div>
+</section>
+<div id="toast" class="toast"></div>
+</main><script src="/socket.io/socket.io.js"></script><script src="app.js"></script></body></html>
