@@ -1,72 +1,18 @@
-const express = require("express");
-const http = require("http");
-const { Server } = require("socket.io");
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
-const PORT = process.env.PORT || 3000;
-
-// The current GitHub repository has index.html, app.js and style.css at its root.
-app.get("/", (req, res) => res.sendFile(__dirname + "/index.html"));
-app.get("/index.html", (req, res) => res.sendFile(__dirname + "/index.html"));
-app.get("/app.js", (req, res) => res.sendFile(__dirname + "/app.js"));
-app.get("/style.css", (req, res) => res.sendFile(__dirname + "/style.css"));
-
-const rooms = new Map();
-const ranks = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
-const suits = ["♠","♥","♣","♦"];
-const value = n => n === "A" ? 14 : n === "K" ? 13 : n === "Q" ? 12 : n === "J" ? 11 : Number(n);
-function deck() {
-  const d=[];
-  for(const s of suits) for(const n of ranks) d.push({n,s,v:value(n)});
-  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]];}
-  return d;
-}
-function handValue(c) {
-  const v=c.map(x=>x.v).sort((a,b)=>b-a), flush=c.every(x=>x.s===c[0].s);
-  const counts={};v.forEach(x=>counts[x]=(counts[x]||0)+1);
-  const u=[...new Set(v)];let straight=u.length===3&&u[0]-u[2]===2, high=v[0];
-  if(v.join(",")==="14,3,2"){straight=true;high=3;}
-  if(Object.values(counts).includes(3))return [6,v[0]];
-  if(straight&&flush)return [5,high];
-  if(flush)return [4,...v];
-  if(straight)return [3,high];
-  if(Object.values(counts).includes(2))return [2,Number(Object.keys(counts).find(k=>counts[k]===2)),Number(Object.keys(counts).find(k=>counts[k]===1))];
-  return [1,...v];
-}
-function compare(a,b){const x=handValue(a),y=handValue(b);for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);return 0;}
-function handName(c){return ["","单张","对子","顺子","金花","顺金","豹子"][handValue(c)[0]];}
-function findRoom(id){return [...rooms.values()].find(r=>r.players.some(p=>p.id===id));}
-function state(r,id){return {code:r.code,players:r.players.map(p=>({id:p.id,name:p.name,chips:p.chips,folded:p.folded,seen:p.seen,isHost:p.id===r.hostId,isTurn:r.started&&r.players[r.turn]?.id===p.id,cards:r.started&&p.id===id&&!p.folded?p.cards:null})),started:r.started,pot:r.pot,currentBet:r.currentBet,minBet:r.minBet,turnId:r.started?r.players[r.turn]?.id:null,message:r.message,round:r.round,hostId:r.hostId};}
-function broadcast(r){r.players.forEach(p=>io.to(p.id).emit("state",state(r,p.id)));}
-function settle(r,winner,showdown=false){
- if(!winner)return;
- const result={winner:winner.name,pot:r.pot,showdown:showdown?r.players.filter(p=>!p.folded).map(p=>({name:p.name,cards:p.cards,hand:handName(p.cards)})):[]};
- winner.chips+=r.pot;r.message=`${winner.name} 获胜，赢得 ${r.pot} 筹码！`;r.started=false;r.pot=0;r.currentBet=0;
- r.players.forEach(p=>{p.folded=false;p.seen=false;p.cards=null;p.putIn=0;});r.round++;
- broadcast(r);r.players.forEach(p=>io.to(p.id).emit("result",result));
-}
-function next(r){
- const alive=r.players.filter(p=>!p.folded);if(alive.length<=1){settle(r,alive[0]);return;}
- for(let k=1;k<=r.players.length;k++){const i=(r.turn+k)%r.players.length;if(!r.players[i].folded){r.turn=i;return;}}
-}
-function start(r){
- const d=deck();r.started=true;r.pot=0;r.currentBet=10;r.minBet=10;r.message="新一局开始，轮到玩家行动。";
- r.players.forEach(p=>{if(p.chips<100)p.chips=1000;p.cards=[d.pop(),d.pop(),d.pop()];p.folded=false;p.seen=false;p.putIn=10;p.chips-=10;r.pot+=10;});
- r.turn=0;broadcast(r);
-}
-function add(r,s,n,cb){r.players.push({id:s.id,name:String(n||"玩家").trim().slice(0,12)||"玩家",chips:1000,cards:null,folded:false,seen:false,putIn:0});s.join(r.code);r.message="玩家加入了房间";cb?.({ok:true,code:r.code});broadcast(r);}
+const express=require("express"),http=require("http"),path=require("path");const app=express(),server=http.createServer(app),io=require("socket.io")(server),PORT=process.env.PORT||3000;app.use(express.static(__dirname));app.get("/",(_,res)=>res.sendFile(path.join(__dirname,"index.html")));
+const rooms=new Map(),ranks=["A","2","3","4","5","6","7","8","9","10","J","Q","K"],suits=["♠","♥","♣","♦"],val=n=>n==="A"?14:n==="K"?13:n==="Q"?12:n==="J"?11:Number(n);
+function deck(){let d=[];for(let s of suits)for(let n of ranks)d.push({n,s,v:val(n)});for(let i=d.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
+function hv(c){let v=c.map(x=>x.v).sort((a,b)=>b-a),f=c.every(x=>x.s===c[0].s),ct={};v.forEach(x=>ct[x]=(ct[x]||0)+1);let u=[...new Set(v)],st=u.length===3&&u[0]-u[2]===2,h=v[0];if(v.join()==="14,3,2"){st=true;h=3}if(Object.values(ct).includes(3))return[6,v[0]];if(st&&f)return[5,h];if(f)return[4,...v];if(st)return[3,h];if(Object.values(ct).includes(2))return[2,+Object.keys(ct).find(k=>ct[k]===2),+Object.keys(ct).find(k=>ct[k]===1)];return[1,...v]}
+function hn(c){return["","单张","对子","顺子","金花","顺金","豹子"][hv(c)[0]]}function cmp(a,b){let x=hv(a),y=hv(b);for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return(x[i]||0)-(y[i]||0);return 0}
+function roomOf(id){return[...rooms.values()].find(r=>r.players.some(p=>p.id===id))}function active(r){return r.players.filter(p=>!p.folded)}
+function state(r,id){return{code:r.code,settings:r.settings,pot:r.pot,currentBet:r.currentBet,started:r.started,turnId:r.started?r.players[r.turn]?.id:null,hostId:r.hostId,message:r.message,players:r.players.map(p=>({id:p.id,name:p.name,chips:p.chips,putIn:p.putIn,folded:p.folded,seen:p.seen,isHost:p.id===r.hostId,cards:p.id===id&&p.seen&&!p.folded?p.cards:null,hand:p.id===id&&p.seen&&!p.folded?hn(p.cards):null}))}}
+function send(r){r.players.forEach(p=>io.to(p.id).emit("state",state(r,p.id)))}
+function finish(r,w,show=false){if(!w)return;let result={winner:w.name,pot:r.pot,showdown:show?active(r).map(p=>({name:p.name,cards:p.cards,hand:hn(p.cards)})):[]};w.chips+=r.pot;r.started=false;r.pot=0;r.currentBet=0;r.message=`${w.name} 获胜，赢得 ${result.pot} 筹码`;r.players.forEach(p=>{p.cards=null;p.folded=false;p.seen=false;p.putIn=0});send(r);r.players.forEach(p=>io.to(p.id).emit("result",result))}
+function next(r){if(active(r).length===1){finish(r,active(r)[0]);return}for(let k=1;k<=r.players.length;k++){let i=(r.turn+k)%r.players.length;if(!r.players[i].folded){r.turn=i;return}}}
+function add(r,s,n,cb){r.players.push({id:s.id,name:String(n||"玩家").slice(0,12),chips:r.settings.starting,putIn:0,folded:false,seen:false,cards:null});s.join(r.code);cb?.({ok:true,code:r.code});r.message="玩家已加入";send(r)}
 io.on("connection",s=>{
- s.on("create",({name},cb)=>{let code;do{code=String(Math.floor(100000+Math.random()*900000));}while(rooms.has(code));const r={code,players:[],hostId:s.id,started:false,pot:0,currentBet:0,minBet:10,turn:0,message:"等待朋友加入",round:1};rooms.set(code,r);add(r,s,name,cb);});
- s.on("join",({code,name},cb)=>{const r=rooms.get(String(code||"").trim());if(!r)return cb?.({error:"房间不存在，请检查房间号。"});if(r.started)return cb?.({error:"本局已经开始，暂时不能加入。"});if(r.players.length>=6)return cb?.({error:"房间已满，最多 6 人。"});add(r,s,name,cb);});
- s.on("start",()=>{const r=findRoom(s.id);if(r&&r.hostId===s.id&&!r.started&&r.players.length>=2)start(r);});
- s.on("action",({type})=>{const r=findRoom(s.id);if(!r||!r.started)return;const p=r.players.find(x=>x.id===s.id);if(!p||r.players[r.turn]?.id!==s.id||p.folded)return;
- if(type==="see"){p.seen=true;r.message=p.name+" 看了牌。";}
- else if(type==="fold"){p.folded=true;r.message=p.name+" 弃牌。";}
- else if(type==="call"||type==="raise"){const mult=p.seen?2:1,target=type==="raise"?r.currentBet+Math.max(10,r.minBet):r.currentBet,due=Math.max(0,(target-p.putIn)*mult);if(due>p.chips)return s.emit("notice","筹码不足，无法完成下注。");p.chips-=due;p.putIn+=due/mult;r.pot+=due;if(type==="raise"){r.currentBet=p.putIn;r.message=p.name+" 加注。";}else r.message=p.name+" 跟注。";}
- else if(type==="show"){const alive=r.players.filter(x=>!x.folded);if(alive.length!==2)return s.emit("notice","只剩两名玩家时才能比牌。");const other=alive.find(x=>x.id!==p.id);settle(r,compare(p.cards,other.cards)>=0?p:other,true);return;}
- next(r);broadcast(r);
- });
- s.on("disconnect",()=>{const r=findRoom(s.id);if(!r)return;r.players=r.players.filter(p=>p.id!==s.id);if(!r.players.length){rooms.delete(r.code);return;}if(r.hostId===s.id)r.hostId=r.players[0].id;if(r.started&&r.players.filter(p=>!p.folded).length<=1)settle(r,r.players.find(p=>!p.folded));else{r.message="有玩家离开了房间。";broadcast(r);}});
-});
-server.listen(PORT,()=>console.log("Zhajinhua server listening on "+PORT));
+s.on("create",({name},cb)=>{let code;do{code=String(Math.floor(100000+Math.random()*900000))}while(rooms.has(code));let r={code,players:[],hostId:s.id,started:false,pot:0,currentBet:0,turn:0,message:"等待朋友加入",settings:{ante:10,raise:10,starting:1000}};rooms.set(code,r);add(r,s,name,cb)});
+s.on("join",({code,name},cb)=>{let r=rooms.get(String(code||"").trim());if(!r)return cb?.({error:"房间不存在"});if(r.started||r.players.length>=6)return cb?.({error:"房间正在游戏或已满员"});add(r,s,name,cb)});
+s.on("settings",v=>{let r=roomOf(s.id);if(!r||r.hostId!==s.id||r.started)return;let ante=Math.max(1,Math.min(500,+v.ante||10)),raise=Math.max(1,Math.min(500,+v.raise||10)),starting=Math.max(ante*10,Math.min(100000,+v.starting||1000));r.settings={ante,raise,starting};r.players.forEach(p=>p.chips=starting);r.message="规则设置已保存";send(r)});
+s.on("start",()=>{let r=roomOf(s.id);if(!r||r.hostId!==s.id||r.started||r.players.length<2)return;let d=deck(),a=r.settings.ante;r.started=true;r.pot=0;r.currentBet=a;r.message="发牌完成，轮到玩家操作";r.players.forEach(p=>{p.cards=[d.pop(),d.pop(),d.pop()];p.folded=false;p.seen=false;p.putIn=a;p.chips-=a});r.pot=a*r.players.length;r.turn=0;send(r)});
+s.on("action",({type})=>{let r=roomOf(s.id);if(!r||!r.started)return;let p=r.players.find(x=>x.id===s.id);if(!p||r.players[r.turn]?.id!==s.id||p.folded)return;if(type==="see"){p.seen=true;r.message="你已看牌"}else if(type==="fold"){p.folded=true;r.message=p.name+" 弃牌"}else if(type==="call"||type==="raise"){let target=type==="raise"?r.currentBet+r.settings.raise:r.currentBet,due=Math.max(0,target-p.putIn)*(p.seen?2:1);if(due>p.chips){s.emit("notice","筹码不足");return}p.chips-=due;p.putIn=target;r.pot+=due;if(type==="raise")r.currentBet=target;r.message=p.name+(type==="raise"?" 加注":" 跟注")}else if(type==="show"){let a=active(r);if(a.length!==2){s.emit("notice","只剩两名玩家时才能比牌");return}finish(r,cmp(p.cards,a.find(x=>x.id!==p.id).cards)>=0?p:a.find(x=>x.id!==p.id),true);return}next(r);send(r)});
+s.on("disconnect",()=>{let r=roomOf(s.id);if(!r)return;r.players=r.players.filter(p=>p.id!==s.id);if(!r.players.length){rooms.delete(r.code);return}if(r.hostId===s.id)r.hostId=r.players[0].id;if(r.started&&active(r).length===1)finish(r,active(r)[0]);else send(r)})});server.listen(PORT,()=>console.log("listening "+PORT));
